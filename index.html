@@ -67,5 +67,16 @@ function answer07(i,choice){init07();let b=s.business07,k=String(i),p=partners07
 function businessPanel07(){init07();let b=s.business07,i=b.active,p=partners07[i],last=b.meetings[String(i)],done=last&&last.month===s.month;return section('Reuniões com empresas e investidores · Alpha 0.7',`<p class="note">SIMULAÇÃO FICTÍCIA. Organizações e executivos são referências públicas, mas cargos podem mudar. Nenhuma fala, oferta, reunião ou contrato representa acontecimentos reais. Valores são inventados para o jogo.</p>${line('Reputação comercial',b.reputation+'/100')}<label>Escolha com quem negociar<select id="partner07" onchange="meeting07(Number(this.value))">${partners07.map((x,j)=>`<option value="${j}" ${i===j?'selected':''}>${esc(x[0])} — ${esc(x[1])}</option>`).join('')}</select></label><div class="candidate"><div class="eyebrow">REUNIÃO FICTÍCIA</div><h2>${esc(p[1])}</h2><p><b>${esc(p[0])}</b> · ${esc(p[2])}</p><p>“Presidente, gostaríamos de conhecer seu plano de crescimento. Nossa referência inicial para este cenário é ${money(p[3])}, com horizonte de ${p[4]} anos. Quais condições você propõe?”</p>${done?`<p class="good">Reunião concluída neste mês: ${last.success?'negociação avançou':'proposta recusada'} (${money(last.amount)}).</p>`:`<button onclick="answer07(${i},0)">Exigir 18% a mais e defender o valor da marca</button><button onclick="answer07(${i},1)">Aceitar a proposta inicial com garantias</button><button onclick="answer07(${i},2)">Oferecer desconto para fechar o acordo</button>`}</div><p class="note">Contratos de patrocínio somam receita anual ao orçamento. Crédito aumenta caixa e dívida. Aportes exigem SAF; cartas de intenção não movimentam dinheiro.</p>`)+section('Contratos e acordos',b.contracts.length?b.contracts.slice().reverse().map(x=>line(esc(x.name)+' · '+esc(x.type),x.annual?money(x.annual)+'/ano':x.principal?money(x.principal):'Sem entrada imediata')).join(''):'Nenhum acordo firmado ainda.')}
 const _extra07=extra;extra=function(){if(tab==='Negociações')return businessPanel07();if(tab==='Presidente')return appearancePanel07()+presidentPanel05();return _extra07()};
 const _render07=render;render=function(){init07();_render07();let hero=document.querySelector('.hero small');if(hero)hero.textContent='SC CORINTHIANS PAULISTA · ALPHA 0.7';let nav=document.getElementById('nav');if(nav){let btn=[...nav.querySelectorAll('button')].find(x=>x.textContent.trim()==='Negociações');if(btn)btn.title='Empresas, patrocinadores e fundos';}}
+  
 
-render();</script></html>
+const SUPABASE_URL = "https://evwaabgcyuusurjqemzm.supabase.co";
+const SUPABASE_KEY = "sb_publishable_x_wH9Ax8PIVOTHd16yZXfg_u4BKNjfl";
+const script = document.createElement('script');
+script.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+
+script.onload = () => {
+  window.supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+};
+
+document.head.appendChild(script);
+  render();</script></html>
