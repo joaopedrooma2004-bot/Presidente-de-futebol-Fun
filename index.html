@@ -74,9 +74,94 @@ const SUPABASE_KEY = "sb_publishable_x_wH9Ax8PIVOTHd16yZXfg_u4BKNjfl";
 const script = document.createElement('script');
 script.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
 
-script.onload = () => {
-  window.supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+script.onload = async () => {
+  try {
+    window.supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    const {data:{session}} = await window.supabaseClient.auth.getSession();
+    cloudUser = session?.user || null;
+    updateCloudButton();
+    window.supabaseClient.auth.onAuthStateChange((_event, session) => {
+      const previous = cloudUser?.id;
+      cloudUser = session?.user || null;
+      updateCloudButton();
+      if (cloudUser && cloudUser.id !== previous) showCloudPanel();
+    });
+  } catch (err) { cloudStatus('Falha ao iniciar conexão: ' + err.message); }
 };
-
+script.onerror = () => cloudStatus('Não foi possível carregar o Supabase. Verifique a internet.');
 document.head.appendChild(script);
-  render();</script></html>
+
+let cloudUser = null, cloudTimer = null, cloudReady = false;
+const cloudStyle = document.createElement('style');
+cloudStyle.textContent = `#cloudBtn{font-size:12px;padding:8px;white-space:nowrap}#cloudPanel{position:fixed;inset:0;background:#000c;z-index:99;display:none;overflow:auto;padding:22px 12px}#cloudBox{max-width:460px;margin:35px auto;background:#151e28;border:1px solid #526070;border-radius:12px;padding:20px}#cloudBox input{width:100%}#cloudBox button{margin:5px 0}#cloudMessage{white-space:pre-wrap;color:#d9b56a;font-size:13px}`;
+document.head.appendChild(cloudStyle);
+const cloudPanel = document.createElement('div');
+cloudPanel.id = 'cloudPanel';
+cloudPanel.innerHTML = `<div id="cloudBox"><button style="float:right" onclick="closeCloudPanel()">Fechar ×</button><h2>Conta e progresso</h2><p class="note">Entre para salvar sua carreira na nuvem e continuar em outro aparelho.</p><div id="cloudAccount"></div><p id="cloudMessage" role="status"></p></div>`;
+document.body.appendChild(cloudPanel);
+const cloudBtn = document.createElement('button');
+cloudBtn.id = 'cloudBtn';cloudBtn.textContent = '☁ Conta';cloudBtn.onclick = showCloudPanel;
+document.querySelector('header').insertBefore(cloudBtn,document.querySelector('header button'));
+function cloudStatus(t){let el=document.getElementById('cloudMessage');if(el)el.textContent=t;}
+function updateCloudButton(){cloudBtn.textContent=cloudUser?'☁ Conta ✓':'☁ Conta';}
+function closeCloudPanel(){cloudPanel.style.display='none';}
+function showCloudPanel(){
+  cloudPanel.style.display='block';cloudStatus('');
+  const target=document.getElementById('cloudAccount');
+  if(!window.supabaseClient){target.innerHTML='<p>Conectando ao servidor…</p>';return;}
+  if(!cloudUser){
+    target.innerHTML=`<label>E-mail<input id="cloudEmail" type="email" autocomplete="email" placeholder="seu@email.com"></label><label>Senha (mínimo 6 caracteres)<input id="cloudPassword" type="password" autocomplete="current-password"></label><button class="primary" onclick="cloudLogin(false)">Entrar</button><button onclick="cloudLogin(true)">Criar conta</button>`;
+  } else {
+    target.innerHTML=`<p>Conectado: <b>${esc(cloudUser.email||'Usuário')}</b></p><p class="note">Escolha o que fazer com a carreira. Nada será substituído automaticamente.</p><button class="primary" onclick="cloudLoad()">Carregar carreira da nuvem</button><button onclick="cloudUpload()">Enviar carreira deste aparelho para a nuvem</button><button onclick="cloudLogout()">Sair da conta</button>`;
+  }
+}
+async function cloudLogin(signup){
+  const email=document.getElementById('cloudEmail').value.trim(),password=document.getElementById('cloudPassword').value;
+  if(!email||password.length<6){cloudStatus('Informe um e-mail e uma senha de pelo menos 6 caracteres.');return;}
+  cloudStatus('Aguarde…');
+  try{
+    const result=signup?await window.supabaseClient.auth.signUp({email,password}):await window.supabaseClient.auth.signInWithPassword({email,password});
+    if(result.error)throw result.error;
+    if(signup&&!result.data.session){cloudStatus('Cadastro recebido. Confirme o e-mail antes de entrar.');return;}
+    cloudUser=result.data.user;cloudReady=false;updateCloudButton();showCloudPanel();
+    cloudStatus('Conta conectada. Escolha carregar ou enviar seu progresso.');
+  }catch(e){cloudStatus('Erro: '+e.message);}
+}
+async function cloudLoad(){
+  if(!cloudUser)return;
+  cloudStatus('Buscando carreira…');
+  try{
+    const {data,error}=await window.supabaseClient.from('game_saves').select('game_data').eq('user_id',cloudUser.id).maybeSingle();
+    if(error)throw error;
+    if(!data){cloudStatus('Ainda não há carreira salva nesta conta. Use “Enviar carreira deste aparelho”.');return;}
+    if(!confirm('Substituir o progresso deste aparelho pela carreira salva na nuvem?'))return;
+    s=data.game_data;initExtra();localStorage.setItem('fp01',JSON.stringify(s));cloudReady=true;render();closeCloudPanel();alert('Carreira carregada da nuvem!');
+  }catch(e){cloudStatus('Erro ao carregar: '+e.message);}
+}
+async function cloudUpload(){
+  if(!cloudUser)return;
+  if(!confirm('Enviar a carreira atual para a nuvem? Isso substituirá o progresso remoto desta conta, caso exista.'))return;
+  cloudStatus('Salvando na nuvem…');
+  try{await cloudWrite();cloudReady=true;cloudStatus('Carreira salva! A partir de agora, alterações serão sincronizadas automaticamente.');}
+  catch(e){cloudStatus('Erro ao salvar: '+e.message);}
+}
+async function cloudWrite(){
+  if(!cloudUser)throw Error('Faça login primeiro.');
+  const {error}=await window.supabaseClient.from('game_saves').upsert({user_id:cloudUser.id,game_data:s},{onConflict:'user_id'});
+  if(error)throw error;
+}
+async function cloudLogout(){
+  cloudReady=false;clearTimeout(cloudTimer);
+  const {error}=await window.supabaseClient.auth.signOut();
+  if(error){cloudStatus(error.message);return;}
+  cloudUser=null;updateCloudButton();showCloudPanel();
+}
+const localSaveOriginal=save;
+save=function(){
+  localSaveOriginal();
+  if(cloudUser&&cloudReady){
+    clearTimeout(cloudTimer);
+    cloudTimer=setTimeout(()=>cloudWrite().catch(e=>{console.error('Erro de sincronização',e);cloudBtn.textContent='☁ Erro';}),900);
+  }
+};
+render();</script></html>
